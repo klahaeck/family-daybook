@@ -17,6 +17,7 @@ import {
   customCareRecordInputSchema,
   daySchema,
   dayMutationResultSchema,
+  specialDayCompletionResultSchema,
   incidentInputSchema,
   incidentSchema,
   listAppointmentsSchema,
@@ -190,6 +191,8 @@ export class DaybookApiClient {
     });
   updateDayNotes = (date: string, notes: string, version: string, idempotencyKey?: string) =>
     this.json(`/api/v1/days/${encodeURIComponent(date)}/notes`, { method: "PUT", body: { notes }, version, idempotencyKey, schema: dayMutationResultSchema });
+  completeSpecialDay = (date: string, version: string, idempotencyKey?: string) =>
+    this.json(`/api/v1/days/${encodeURIComponent(date)}/special-day-records`, { method: "POST", body: {}, version, idempotencyKey, schema: specialDayCompletionResultSchema });
   finalizeDay = (date: string, version: string, idempotencyKey?: string) =>
     this.json(`/api/v1/days/${encodeURIComponent(date)}/finalize`, { method: "POST", body: {}, version, idempotencyKey, schema: dayMutationResultSchema });
 

@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, Clock3, LockKeyhole, Users } from "lucide-react";
 
-import { finalizeDailyLogAction, updateDailyLogNotesAction } from "@/app/actions";
+import { completeSpecialDayAction, finalizeDailyLogAction, updateDailyLogNotesAction } from "@/app/actions";
 import { CareEntryDialog } from "@/components/forms/care-entry-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -123,6 +123,20 @@ export function TodayDashboard({ date, today, initialData }: { date: string; tod
     mutationFn: () => finalizeDailyLogAction(date),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dashboard", date] }),
   });
+  const completeSpecialDay = useMutation({
+    mutationFn: async () => {
+      const result = await completeSpecialDayAction({ localDate: date });
+      if (!result.ok || !result.data) throw new Error(result.error ?? "Unable to save special-day records");
+      return result.data;
+    },
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["dashboard", date] }),
+        queryClient.invalidateQueries({ queryKey: ["timeline"] }),
+      ]);
+    },
+  });
+  const remainingSpecialTasks = data.tasks.filter((task) => task.source === "special_arrangement" && !task.entry).length;
   const historical = date < today;
   const navigateToDate = (nextDate: string) => {
     if (!isValidLocalDate(nextDate) || nextDate > today) return;
@@ -309,13 +323,24 @@ export function TodayDashboard({ date, today, initialData }: { date: string; tod
             </p>
           </div>
         </div>
+        {data.specialArrangement && data.dailyLog.status === "open" && date <= today && (
+          <div className="mb-4 space-y-2">
+            <Button disabled={completeSpecialDay.isPending || finalize.isPending || remainingSpecialTasks === 0 || data.recentEntries.some(isRecordSaving)} onClick={() => completeSpecialDay.mutate()}>
+              <CheckCircle2 className="size-4" />
+              {completeSpecialDay.isPending ? "Saving..." : `Save remaining as scheduled (${remainingSpecialTasks})`}
+            </Button>
+            <p className="text-sm text-muted-foreground">Records remaining tasks as completed using planned times and caregivers. Existing records stay unchanged.</p>
+            {completeSpecialDay.isError && <p role="alert" className="text-sm text-destructive">{completeSpecialDay.error.message} Refresh and retry; any records already saved stay unchanged.</p>}
+            {completeSpecialDay.isSuccess && <p role="status" className="text-sm text-muted-foreground">{completeSpecialDay.data.saved} records saved. {completeSpecialDay.data.skipped} existing records left unchanged.</p>}
+          </div>
+        )}
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {[...sortRoutineItemsByTime(data.tasks.filter((task) => !task.optional)), ...sortRoutineItemsByTime(data.tasks.filter((task) => task.optional))].map((task) => {
             const recorded = Boolean(task.entry);
             const completed = task.entry?.status === "completed";
             const saving = Boolean(task.entry && isRecordSaving(task.entry));
             const trigger = (
-              <button type="button" disabled={saving} aria-busy={saving} aria-label={`${recorded ? "Change" : "Record"} ${task.label}`} className="group flex w-full min-w-0 max-w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md">
+              <button type="button" disabled={saving || completeSpecialDay.isPending} aria-busy={saving} aria-label={`${recorded ? "Change" : "Record"} ${task.label}`} className="group flex w-full min-w-0 max-w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md">
                 <span className={`grid size-11 shrink-0 place-items-center rounded-2xl ${completed ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"}`}>
                   {recorded ? <CheckCircle2 className="size-5" /> : <Clock3 className="size-5" />}
                 </span>
@@ -367,7 +392,7 @@ export function TodayDashboard({ date, today, initialData }: { date: string; tod
                 <p className="mt-1 text-sm text-muted-foreground">Finalizing locks the routine snapshot. Later additions remain possible and are labeled with their entry time.</p>
               </div>
             </div>
-            <Button variant="outline" onClick={() => finalize.mutate()} disabled={finalize.isPending || data.recentEntries.some(isRecordSaving)}>
+            <Button variant="outline" onClick={() => finalize.mutate()} disabled={finalize.isPending || completeSpecialDay.isPending || data.recentEntries.some(isRecordSaving)}>
               <LockKeyhole className="size-4" /> {finalize.isPending ? "Finalizing…" : "Finalize day"}
             </Button>
           </CardContent>

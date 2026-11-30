@@ -614,11 +614,13 @@ export class MemoryParentingRepository implements ParentingRepository {
       : input;
     assertValidCareEntryDetails(normalizedInput);
     assertContributionCaregivers(dailyLog.parentingAssignments ?? parentingAssignments(data.workspace, dailyLog.localDate, data.children.map((child) => child.id), data.caregivers, data.specialArrangements.find((item) => item.dailyLogId === dailyLog.id && item.status === "active")), input.childIds, input.caregiverIds, data.caregivers);
-    if (normalizedInput.templateItemId) {
+    if (normalizedInput.templateItemId || normalizedInput.arrangementTaskId) {
       const existing = data.careEntries.find(
         (entry) =>
           entry.dailyLogId === dailyLog.id &&
-          entry.templateItemId === normalizedInput.templateItemId,
+          (normalizedInput.arrangementTaskId
+            ? entry.arrangementTaskId === normalizedInput.arrangementTaskId
+            : entry.templateItemId === normalizedInput.templateItemId),
       );
       if (existing) {
         const revision = data.revisions.find(

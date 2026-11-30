@@ -830,15 +830,17 @@ export class MongoParentingRepository implements ParentingRepository {
       : input;
     assertValidCareEntryDetails(normalizedInput);
     await this.assertContribution(context, log.id, input);
-    const findExistingRoutine = async (
+    const findExistingTask = async (
       session?: ClientSession,
     ): Promise<CareEntryWriteResult | null> => {
-      if (!normalizedInput.templateItemId) return null;
+      if (!normalizedInput.templateItemId && !normalizedInput.arrangementTaskId) return null;
       const existing = await (await col<CareEntry>("careEntries")).findOne(
         {
           workspaceId: context.workspace.id,
           dailyLogId: log.id,
-          templateItemId: normalizedInput.templateItemId,
+          ...(normalizedInput.arrangementTaskId
+            ? { arrangementTaskId: normalizedInput.arrangementTaskId }
+            : { templateItemId: normalizedInput.templateItemId }),
         },
         { sort: { occurredAt: -1, recordedAt: -1 }, session },
       );
@@ -859,8 +861,8 @@ export class MongoParentingRepository implements ParentingRepository {
         writeDisposition: "existing" as const,
       });
     };
-    const existingRoutine = await findExistingRoutine();
-    if (existingRoutine) {
+    const existingTask = await findExistingTask();
+    if (existingTask) {
       return this.operationMutation(context, async (session) => {
         await this.claimOpenDailyLog(
           context,
@@ -868,7 +870,7 @@ export class MongoParentingRepository implements ParentingRepository {
           "VERSION_CONFLICT",
           session,
         );
-        const current = await findExistingRoutine(session);
+        const current = await findExistingTask(session);
         if (!current) throw new Error("REVISION_NOT_FOUND");
         return current;
       });
@@ -921,6 +923,9 @@ export class MongoParentingRepository implements ParentingRepository {
           "VERSION_CONFLICT",
           session,
         );
+        // Claiming the log serializes all care writes, including individual saves.
+        const existing = await findExistingTask(session);
+        if (existing) return existing;
         if (normalizedInput.templateItemId) {
           const routineSlotKey = sha256(
             canonicalJson({
@@ -968,7 +973,7 @@ export class MongoParentingRepository implements ParentingRepository {
           "VERSION_CONFLICT",
           session,
         );
-        const concurrent = await findExistingRoutine(session);
+        const concurrent = await findExistingTask(session);
         if (!concurrent) throw error;
         return concurrent;
       });

@@ -1,5 +1,5 @@
 import "server-only";
-import { parentingScheduleSchema } from "@/lib/domain/parenting-schedules";
+import { assertContributionCaregivers, parentingScheduleSchema } from "@/lib/domain/parenting-schedules";
 import { parentingScheduleVersion } from "@/lib/repository/helpers";
 
 import { createHmac, randomBytes } from "node:crypto";
@@ -10,6 +10,7 @@ import type { AgentConfirmationKind } from "@/lib/agents/types";
 import {
   isValidLocalDate,
   localDateInTimezone,
+  localDateTimeToUtc,
 } from "@/lib/domain/dates";
 import { canonicalJson, id, sha256 } from "@/lib/domain/integrity";
 import {
@@ -261,6 +262,62 @@ export class DaybookService {
         payload: revision.payload,
       })),
     };
+  }
+
+  async completeSpecialDay(input: unknown) {
+    requireOwner(this.context);
+    type Result = { saved: number; skipped: number; dayVersion: string };
+    const replay = await this.repository.getOperationResult<Result>(this.context);
+    if (replay.found) return replay.result;
+    const { localDate } = parseOrThrow(z.object({ localDate: z.string().date() }), input);
+    this.assertPermittedDate(localDate);
+    let dayVersion = await this.repository.getDayVersion(this.context, localDate);
+    if (this.context.operation?.expectedDayVersion && this.context.operation.expectedDayVersion !== dayVersion) {
+      throw new Error("VERSION_CONFLICT");
+    }
+    const dashboard = await this.repository.getDashboard(this.context, localDate);
+    if (dashboard.dailyLog.status !== "open") throw new Error("DAY_FINALIZED");
+    if (!dashboard.specialArrangement) throw new DaybookServiceError("VALIDATION_ERROR", { localDate: ["This day has no active special-day plan."] });
+    const tasks = dashboard.tasks.filter((task) => task.source === "special_arrangement");
+    const remaining = tasks.filter((task) => !task.entry);
+    // Validate every planned record before the first write; never substitute caregivers.
+    const inputs = remaining.map((task) => {
+      if (!task.plannedCaregiverIds.length) throw new DaybookServiceError("VALIDATION_ERROR", { caregiverIds: [`Assign a caregiver to ${task.label} before saving as scheduled.`] });
+      assertContributionCaregivers(dashboard.parentingAssignments ?? [], task.childIds, task.plannedCaregiverIds, dashboard.caregivers);
+      const record = daybookCreateCareEntrySchema.parse({
+        localDate,
+        source: { kind: "special_arrangement", arrangementTaskId: task.arrangementTaskId },
+        childIds: task.childIds,
+        caregiverIds: task.plannedCaregiverIds,
+        status: "completed",
+        occurredAt: localDateTimeToUtc(`${localDate}T${task.suggestedTime}`, this.context.workspace.timezone),
+      });
+      return { task, record };
+    });
+    for (const { record } of inputs) await this.assertActiveReferences(record.childIds, record.caregiverIds);
+    let saved = 0;
+    for (const { task, record } of inputs) {
+      // Each task gets its own receipt; the bulk receipt must not replay as a care entry.
+      const operation = this.context.operation;
+      const context: RequestContext = {
+        ...this.context,
+        operation: operation ? {
+          ...operation,
+          operationId: `${operation.operationId}:${task.arrangementTaskId}`,
+          operationName: `${operation.operationName}.task`,
+          inputHash: sha256(canonicalJson(record)),
+          expectedDayVersion: dayVersion,
+        } : undefined,
+      };
+      const current = await this.repository.getDashboard(context, localDate);
+      if (current.specialArrangement?.currentRevisionId !== dashboard.specialArrangement.currentRevisionId) throw new Error("VERSION_CONFLICT");
+      const entry = await this.repository.createCareEntry(context, {
+        ...record, arrangementTaskId: task.arrangementTaskId, taskKey: task.taskKey, taskLabel: task.label,
+      });
+      if (entry.writeDisposition === "created") saved++;
+      dayVersion = await this.repository.getDayVersion(this.context, localDate);
+    }
+    return this.repository.recordOperationResult(this.context, { saved, skipped: tasks.length - saved, dayVersion });
   }
 
   async createCareEntry(input: unknown): Promise<VersionedCareEntry> {

@@ -121,6 +121,27 @@ describe.skipIf(!configured)("MongoDB repository integration", () => {
     expect(resolvedAgain.workspace.id).toBe(context.workspace.id);
   });
 
+  it("serializes concurrent special-day task saves without duplicates or overwrites", async () => {
+    const { MongoParentingRepository } = await import("@/lib/repository/mongo-repository");
+    const repository = new MongoParentingRepository();
+    const context = await repository.resolveContext({ authUserId: "mongo-special-bulk", email: "bulk@example.test", displayName: "Bulk Owner", mfaEnabled: true, demo: false });
+    const settings = await repository.getSettings(context);
+    const localDate = "2026-07-20";
+    const [arrangement] = await repository.createSpecialArrangement(context, {
+      title: "School holiday", startDate: localDate, endDate: localDate,
+      assignments: settings.children.map((child) => ({ childId: child.id, caregiverIds: [settings.caregivers[0].id] })),
+      days: [{ localDate, tasks: [{ taskKey: "custom", label: "Library visit", childId: settings.children[0].id, suggestedTime: "10:00" }] }],
+    });
+    const input = { localDate, arrangementTaskId: arrangement.tasks[0].id, taskKey: "custom" as const, taskLabel: "Library visit", childIds: [settings.children[0].id], caregiverIds: [settings.caregivers[0].id], status: "completed" as const, occurredAt: `${localDate}T10:00:00.000Z` };
+    const results = await Promise.all(Array.from({ length: 4 }, () => repository.createCareEntry(context, input)));
+    expect(new Set(results.map((entry) => entry.id)).size).toBe(1);
+    expect(results.filter((entry) => entry.writeDisposition === "created")).toHaveLength(1);
+    const repeated = await repository.createCareEntry(context, { ...input, notes: "Must not overwrite" });
+    expect(repeated.notes).toBeUndefined();
+    const bundle = await repository.getRecordBundle(context, "care_entry", results[0].id);
+    expect(bundle?.revisions).toHaveLength(1);
+  });
+
   it("writes isolated special-arrangement days and append-only corrections", async () => {
     const { MongoParentingRepository } = await import("@/lib/repository/mongo-repository");
     const { createArrangementTasksForDate } = await import(

@@ -6,6 +6,7 @@ vi.mock("@/lib/api/v1", async (importOriginal) => {
 });
 
 import { GET as getDay } from "@/app/api/v1/days/[localDate]/route";
+import { POST as completeSpecialDay } from "@/app/api/v1/days/[localDate]/special-day-records/route";
 import { POST as recordRoutine } from "@/app/api/v1/days/[localDate]/routine-records/route";
 import {
   GET as getSpecialDay,
@@ -54,6 +55,29 @@ describe("mobile API contract", () => {
   beforeEach(() => {
     resetMemoryRepository();
     vi.resetAllMocks();
+  });
+
+  it("completes special-day tasks through the versioned API and replays safely", async () => {
+    const repository = new MemoryParentingRepository();
+    const base = await repository.resolveContext(identity);
+    const localDate = localDateInTimezone(new Date(), base.workspace.timezone);
+    const settings = await repository.getSettings(base);
+    await repository.createSpecialArrangement(base, {
+      title: "Holiday", startDate: localDate, endDate: localDate,
+      assignments: settings.children.map((child) => ({ childId: child.id, caregiverIds: [settings.caregivers[0].id] })),
+      days: [{ localDate, tasks: [{ taskKey: "custom", label: "Library visit", childId: settings.children[0].id, suggestedTime: "10:00" }] }],
+    });
+    const version = await repository.getDayVersion(base, localDate);
+    const context = operationContext(base, "c783d9cb-49a4-40f7-99dd-1c65d7a3d64a", version);
+    vi.mocked(apiContext).mockResolvedValue({ repository, context });
+    const request = () => new Request(`https://daybook.example/api/v1/days/${localDate}/special-day-records`, { method: "POST", headers: { "If-Match": version } });
+    const response = await completeSpecialDay(request(), { params: Promise.resolve({ localDate }) });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.data).toMatchObject({ saved: 1, skipped: 0 });
+    expect(response.headers.get("ETag")).toBe(`"${result.data.dayVersion}"`);
+    const replay = await completeSpecialDay(request(), { params: Promise.resolve({ localDate }) });
+    expect(await replay.json()).toEqual(result);
   });
 
   it("normalizes quoted If-Match values and maps version errors", async () => {
