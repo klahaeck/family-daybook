@@ -220,6 +220,11 @@ export const daySchema = z.object({
   careEntries: z.array(careEntrySchema),
   completion: z.object({ recorded: z.number(), total: z.number(), percent: z.number() }),
 });
+export const specialDayCompletionResultSchema = z.object({
+  saved: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  dayVersion: z.string(),
+});
 export const dayMutationResultSchema = z.object({
   id: z.string(),
   localDate: localDateSchema,

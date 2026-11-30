@@ -11,7 +11,7 @@ jest.mock("expo-file-system", () => ({ File: jest.fn(), Paths: { cache: "cache" 
 jest.mock("expo-sharing", () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }));
 let mockCanMutate = true;
 
-const mockApi = { getDay: jest.fn(), getSettings: jest.fn(), recordRoutine: jest.fn(), createCareRecord: jest.fn(), listAppointments: jest.fn(), createAppointment: jest.fn(), listIncidents: jest.fn(), createIncident: jest.fn(), listReports: jest.fn(), createReport: jest.fn() };
+const mockApi = { completeSpecialDay: jest.fn(), getDay: jest.fn(), getSettings: jest.fn(), recordRoutine: jest.fn(), createCareRecord: jest.fn(), listAppointments: jest.fn(), createAppointment: jest.fn(), listIncidents: jest.fn(), createIncident: jest.fn(), listReports: jest.fn(), createReport: jest.fn() };
 jest.mock("@/providers", () => ({
   useApi: () => mockApi,
   useDaybookSession: () => ({ data: { currentLocalDate: "2026-10-13", workspace: { timezone: "America/Chicago" }, member: { role: "owner" }, billing: { status: "active" }, capabilities: { mutateRecords: mockCanMutate, finalizeDays: true } } }),
@@ -52,6 +52,21 @@ describe("optimistic mobile records", () => {
     mockApi.getDay.mockResolvedValue(day);
     mockApi.getSettings.mockResolvedValue({ children: [{ id: "child", displayName: "Sam", active: true }], caregivers: [{ id: "caregiver", displayName: "Parent", active: true }] });
     mockApi.listAppointments.mockResolvedValue([]);
+  });
+
+  it("saves remaining special-day tasks with the current version and retains individual controls", async () => {
+    mockApi.getDay.mockResolvedValue({ ...day,
+      specialArrangement: { id: "special", title: "School holiday", localDate: day.localDate, status: "active", assignments: [], tasks: [] },
+      tasks: [{ ...day.tasks[0], source: "special_arrangement", templateItemId: undefined, arrangementTaskId: "planned-task" }],
+    });
+    mockApi.completeSpecialDay.mockResolvedValue({ saved: 1, skipped: 0, dayVersion: "version-2" });
+    const view = mount(<TodayScreen />);
+    const button = await view.findByRole("button", { name: "Save remaining as scheduled (1)" });
+    expect(view.getByLabelText("Record Breakfast")).toBeTruthy();
+    fireEvent.press(button);
+    await waitFor(() => expect(mockApi.completeSpecialDay).toHaveBeenCalledWith(day.localDate, day.dayVersion));
+    expect(await view.findByText("1 records saved. 0 existing records left unchanged.")).toBeTruthy();
+    expect(view.getByLabelText("Record Breakfast")).toBeTruthy();
   });
 
   it("opens the log calendar, navigates to a chosen date, and blocks future days", async () => {

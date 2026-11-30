@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TodayDashboard } from "@/components/app/today-dashboard";
-import { createCareEntryAction, updateDailyLogNotesAction } from "@/app/actions";
+import { completeSpecialDayAction, createCareEntryAction, updateDailyLogNotesAction } from "@/app/actions";
 import { createSeedState } from "@/lib/repository/seed";
 import type { DashboardData } from "@/lib/domain/types";
 import { fetchDashboard } from "@/lib/fetchers";
@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/app/actions", () => ({
+  completeSpecialDayAction: vi.fn(),
   correctCareEntryAction: vi.fn(),
   createCareEntryAction: vi.fn(),
   finalizeDailyLogAction: vi.fn(),
@@ -126,6 +127,21 @@ function renderDashboard(
 
 describe("TodayDashboard", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("saves remaining special-day items while keeping individual recording available", async () => {
+    vi.mocked(completeSpecialDayAction).mockResolvedValueOnce({ ok: true, data: { saved: 1, skipped: 0, dayVersion: "saved" } });
+    const { data } = renderDashboard("open", true);
+    expect(screen.getByRole("button", { name: "Record Camp breakfast" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save remaining as scheduled (1)" }));
+    await waitFor(() => expect(completeSpecialDayAction).toHaveBeenCalledWith({ localDate: data.date }));
+    expect(await screen.findByText("1 records saved. 0 existing records left unchanged.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Record Camp breakfast" })).toBeEnabled();
+  });
+
+  it("does not offer bulk saving for ordinary days", () => {
+    renderDashboard();
+    expect(screen.queryByRole("button", { name: /Save remaining as scheduled/ })).not.toBeInTheDocument();
+  });
 
   it("shows the day notes field below the record items and saves it", async () => {
     vi.mocked(updateDailyLogNotesAction).mockResolvedValueOnce({

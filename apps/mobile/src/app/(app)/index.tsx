@@ -83,7 +83,12 @@ export default function TodayScreen() {
       setCustomOpen(false);
     },
   });
-  const savingCare = routine.isPending || custom.isPending;
+  const completeSpecialDay = useMutation({
+    mutationFn: () => api.completeSpecialDay(date, day.data!.dayVersion),
+    onSettled: refresh,
+  });
+  const remainingSpecialTasks = day.data?.tasks.filter((task) => task.source === "special_arrangement" && !task.recorded).length ?? 0;
+  const savingCare = routine.isPending || custom.isPending || completeSpecialDay.isPending;
   const saveNotes = useMutation({ mutationFn: () => api.updateDayNotes(date, noteDrafts[date] ?? day.data?.notes ?? "", day.data!.dayVersion), onSuccess: refresh });
   const finalize = useMutation({ mutationFn: () => api.finalizeDay(date, day.data!.dayVersion), onSuccess: refresh });
   const canEdit = Boolean(session.data?.capabilities.mutateRecords && day.data?.status === "open");
@@ -179,6 +184,12 @@ export default function TodayScreen() {
           <Body muted>Tap an item to record it or view its details.</Body>
         </View>
 
+        {day.data.specialArrangement && canEdit && date <= today ? <>
+          <ActionButton label={completeSpecialDay.isPending ? "Saving..." : `Save remaining as scheduled (${remainingSpecialTasks})`} disabled={savingCare || finalize.isPending || !remainingSpecialTasks || day.data.careEntries.some(isRecordSaving)} onPress={() => completeSpecialDay.mutate()} />
+          <Body muted>Records remaining tasks as completed using planned times and caregivers. Existing records stay unchanged.</Body>
+          {completeSpecialDay.isError ? <InlineNotice>{friendlyError(completeSpecialDay.error)} Refresh and retry; any records already saved stay unchanged.</InlineNotice> : null}
+          {completeSpecialDay.isSuccess ? <Body>{completeSpecialDay.data.saved} records saved. {completeSpecialDay.data.skipped} existing records left unchanged.</Body> : null}
+        </> : null}
         {day.data.tasks.some((task) => task.optional) ? <Body muted>Off-day contributions are optional and track only your care. They do not affect completion.</Body> : null}
           <View style={styles.taskList}>
           {[...day.data.tasks.filter((task) => !task.optional), ...day.data.tasks.filter((task) => task.optional)].map((task) => {

@@ -112,6 +112,19 @@ function refreshRecords() {
   revalidatePath("/app/special-days");
 }
 
+export async function completeSpecialDayAction(input: unknown): Promise<ActionResult<{ saved: number; skipped: number; dayVersion: string }>> {
+  try {
+    const repository = await getRepository();
+    const context = await getRequestContext();
+    const data = await createDaybookService(repository, context).completeSpecialDay(input);
+    refreshRecords();
+    return { ok: true, data };
+  } catch (error) {
+    const result = fail(error);
+    return { ...result, error: Object.values(result.fieldErrors ?? {}).flat()[0] ?? result.error };
+  }
+}
+
 export async function createCareEntryAction(input: unknown): Promise<ActionResult<{ id: string; record: CareEntry }>> {
   const parsed = careEntrySchema.safeParse(input);
   if (!parsed.success) return validationFailure(parsed.error);
