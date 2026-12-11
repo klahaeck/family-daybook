@@ -23,6 +23,7 @@ export function ParentingScheduleEditor({ value, onChange, childOptions, today }
         return <View key={child.id} style={{ gap: 8 }}>
           <Heading>{child.displayName}</Heading>
           <Body muted>Cycle length</Body>
+          <ChoiceRow label="Every other day" selected={days.length === 2} onPress={() => change({ children: childOptions.map((item) => ({ childId: item.id, days: ["mine", "other"] })) })} />
           {[1, 2, 3, 4].map((weeks) => <ChoiceRow key={weeks} label={`${weeks} ${weeks === 1 ? "week" : "weeks"}`} selected={days.length === weeks * 7} onPress={() => update(Array.from({ length: weeks * 7 }, (_, i) => days[i % days.length]))} />)}
           <ActionButton label="Alternating weeks" secondary onPress={() => update(Array.from({ length: 14 }, (_, i) => i < 7 ? "mine" : "other"))} />
           <ActionButton label="2-2-3" secondary onPress={() => update(["mine", "mine", "other", "other", "mine", "mine", "mine", "other", "other", "mine", "mine", "other", "other", "other"])} />

@@ -20,6 +20,13 @@ describe("ParentingScheduleEditor", () => {
     fireEvent.press(view.getByText("Enable parenting schedule"));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, effectiveFrom: today, anchorDate: today, children: childOptions.map((child) => ({ childId: child.id, days: Array(14).fill("mine") })) }));
   });
+  it("offers an every-other-day rotation", () => {
+    const value: ParentingSchedule = { enabled: true, effectiveFrom: today, anchorDate: today, children: childOptions.map((child) => ({ childId: child.id, days: Array(14).fill("mine") })) };
+    const onChange = jest.fn();
+    const view = render(<ParentingScheduleEditor value={value} onChange={onChange} childOptions={childOptions} today={today} />);
+    fireEvent.press(view.getAllByText("Every other day")[0]);
+    expect((onChange.mock.calls[0][0] as ParentingSchedule).children.map((child) => child.days)).toEqual([["mine", "other"], ["mine", "other"]]);
+  });
   it("offers rotations and can apply one child's pattern to all children", () => {
     const value: ParentingSchedule = { enabled: true, effectiveFrom: today, anchorDate: today, children: childOptions.map((child) => ({ childId: child.id, days: Array(14).fill("mine") })) };
     const onChange = jest.fn();

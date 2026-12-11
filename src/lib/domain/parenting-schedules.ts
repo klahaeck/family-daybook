@@ -9,7 +9,7 @@ export const parentingScheduleSchema = z.object({
   children: z.array(z.object({
     childId: z.string().min(1),
     // Each position is a whole day relative to anchorDate, not a weekday.
-    days: z.array(z.enum(["mine", "other"])).refine((days) => [7, 14, 21, 28].includes(days.length), "Choose a 1-4 week cycle"),
+    days: z.array(z.enum(["mine", "other"])).refine((days) => [2, 7, 14, 21, 28].includes(days.length), "Choose an every-other-day or 1-4 week cycle"),
   })).min(1),
 }).superRefine((value, ctx) => {
   if (new Set(value.children.map((child) => child.childId)).size !== value.children.length)

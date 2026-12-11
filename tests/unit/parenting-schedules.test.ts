@@ -15,6 +15,13 @@ describe("parenting schedules", () => {
     expect(isMyParentingDay(schedule, "child_a", "2026-01-19")).toBe(true);
     expect(isMyParentingDay(schedule, "child_a", "2026-01-04")).toBe(false);
   });
+  it("supports alternating-day schedules", () => {
+    const rotation: ParentingSchedule = { ...schedule, anchorDate: "2026-01-05", children: [{ childId: "child_a", days: ["mine", "other"] }] };
+    expect(isMyParentingDay(rotation, "child_a", "2026-01-05")).toBe(true);
+    expect(isMyParentingDay(rotation, "child_a", "2026-01-06")).toBe(false);
+    expect(isMyParentingDay(rotation, "child_a", "2026-01-07")).toBe(true);
+    expect(parentingScheduleSchema.safeParse(rotation).success).toBe(true);
+  });
   it("supports 2-2-3 and calendar day arithmetic across DST and leap dates", () => {
     const rotation: ParentingSchedule = { ...schedule, anchorDate: "2024-02-26", children: [{ childId: "child_a", days: ["mine", "mine", "other", "other", "mine", "mine", "mine", "other", "other", "mine", "mine", "other", "other", "other"] }] };
     expect(isMyParentingDay(rotation, "child_a", "2024-02-29")).toBe(false);
