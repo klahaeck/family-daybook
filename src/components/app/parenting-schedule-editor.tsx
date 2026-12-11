@@ -14,7 +14,8 @@ export function ParentingScheduleEditor({ value, onChange, childOptions, today }
 }) {
   const draft: ParentingSchedule = value ?? { effectiveFrom: today, anchorDate: today, enabled: false, children: childOptions.map((child) => ({ childId: child.id, days: Array(14).fill("mine") })) };
   const change = (patch: Partial<ParentingSchedule>) => onChange({ ...draft, ...patch });
-  const weeks = (draft.children[0]?.days.length ?? 14) / 7;
+  const cycleLength = draft.children[0]?.days.length ?? 14;
+  const weeks = cycleLength / 7;
   return <section className="space-y-5 rounded-2xl border p-5" aria-labelledby="parenting-schedule-heading">
     <div><h3 id="parenting-schedule-heading" className="font-semibold">Parenting schedule</h3><p className="mt-1 text-sm text-muted-foreground">Plan whole days without inviting the other parent. Actual care is recorded separately.</p></div>
     <Button type="button" variant={draft.enabled ? "default" : "outline"} onClick={() => change({ enabled: !draft.enabled })}>{draft.enabled ? "Schedule enabled" : "Enable parenting schedule"}</Button>
@@ -23,7 +24,7 @@ export function ParentingScheduleEditor({ value, onChange, childOptions, today }
         <div className="space-y-2"><Label htmlFor="schedule-effective">Apply changes from</Label><Input id="schedule-effective" type="date" min={today} value={draft.effectiveFrom} onChange={(e) => change({ effectiveFrom: e.target.value })} /></div>
         <div className="space-y-2"><Label htmlFor="schedule-anchor">First day of cycle</Label><Input id="schedule-anchor" type="date" value={draft.anchorDate} onChange={(e) => change({ anchorDate: e.target.value })} /></div>
       </div>
-      <div className="space-y-2"><Label>Cycle length</Label><div className="flex flex-wrap gap-2">{[1, 2, 3, 4].map((count) => <Button key={count} type="button" variant={weeks === count ? "default" : "outline"} onClick={() => change({ children: childOptions.map((child) => { const days = draft.children.find((item) => item.childId === child.id)?.days ?? ["mine" as const]; return { childId: child.id, days: Array.from({ length: count * 7 }, (_, i) => days[i % days.length]) }; }) })}>{count} {count === 1 ? "week" : "weeks"}</Button>)}</div></div>
+      <div className="space-y-2"><Label>Cycle length</Label><div className="flex flex-wrap gap-2"><Button type="button" variant={cycleLength === 2 ? "default" : "outline"} onClick={() => change({ children: childOptions.map((child) => ({ childId: child.id, days: ["mine", "other"] })) })}>Every other day</Button>{[1, 2, 3, 4].map((count) => <Button key={count} type="button" variant={weeks === count ? "default" : "outline"} onClick={() => change({ children: childOptions.map((child) => { const days = draft.children.find((item) => item.childId === child.id)?.days ?? ["mine" as const]; return { childId: child.id, days: Array.from({ length: count * 7 }, (_, i) => days[i % days.length]) }; }) })}>{count} {count === 1 ? "week" : "weeks"}</Button>)}</div></div>
       <p className="text-sm text-muted-foreground">Tap a day to switch between you and the other parent. On your days, you can still record their help. Off-day routines are optional and track your contributions only.</p>
       {childOptions.map((child, childIndex) => {
         const days = draft.children.find((item) => item.childId === child.id)?.days ?? Array<"mine" | "other">(weeks * 7).fill("mine");

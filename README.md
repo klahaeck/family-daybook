@@ -7,7 +7,7 @@ It is a recordkeeping tool, not legal advice, an emergency service, or a guarant
 ## What is implemented
 
 - Per-child daily routine templates and a fast “Today” checklist
-- Opt-in 1-4-week parenting rotations per child, with alternating-week and 2-2-3 presets
+- Opt-in every-other-day and 1-4-week parenting rotations per child, with alternating-week and 2-2-3 presets
 - Optional off-day contributions excluded from completion; record either parent's help on your days without another account
 - Date-range special arrangements with per-child responsibility and independent daily task snapshots
 - An isolated private workspace for every authenticated owner account
@@ -81,7 +81,7 @@ Configure separate Clerk, MongoDB, Blob, billing webhook, and signing values for
 
 ## Parenting schedules
 
-In Settings > Routine, enable a parenting schedule, choose its effective date and cycle start, then assign each whole day to you or the other parent. Cycles repeat every 1-4 weeks and can differ by child. Alternating-week and 2-2-3 presets are included. Existing special-day assignments override the rotation.
+In Settings > Routine, enable a parenting schedule, choose its effective date and cycle start, then assign each whole day to you or the other parent. Cycles repeat every other day or every 1-4 weeks and can differ by child. Alternating-day, alternating-week, and 2-2-3 presets are included. Existing special-day assignments override the rotation.
 
 On your days, record the actual caregiver (you, the other parent, or both). Off-day routines are optional and record only your contributions; leaving them unrecorded never means missed care or reduces completion. Mixed-child routine entries can select a subset of children; if an off-day child is included, only your care can be attributed.
 

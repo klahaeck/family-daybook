@@ -459,7 +459,7 @@ export const parentingScheduleSchema = z.object({
   effectiveFrom: localDateSchema,
   anchorDate: localDateSchema,
   enabled: z.boolean(),
-  children: z.array(z.object({ childId: z.string().min(1), days: z.array(z.enum(["mine", "other"])).refine((days) => [7, 14, 21, 28].includes(days.length), "Choose a 1-4 week cycle") })).min(1),
+  children: z.array(z.object({ childId: z.string().min(1), days: z.array(z.enum(["mine", "other"])).refine((days) => [2, 7, 14, 21, 28].includes(days.length), "Choose an every-other-day or 1-4 week cycle") })).min(1),
 });
 export type ParentingSchedule = z.infer<typeof parentingScheduleSchema>;
 
